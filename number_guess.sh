@@ -67,3 +67,5 @@ else
   UPDATE_PLAYER_RESULT=$($PSQL "UPDATE players SET games_played = $NEW_GAMES_PLAYED, best_game = $NEW_BEST_GAME WHERE username = '$USERNAME'")
   exit 0
 fi
+
+#chore
