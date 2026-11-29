@@ -1,59 +1,52 @@
 #!/bin/bash
+PSQL="psql -X --username=freecodecamp --dbname=number_guess --no-align --tuples-only -c"
 
-PSQL="psql -X --username=freecodecamp --dbname=number_guess -t --no-align -c"
+DISPLAY() {
+  echo -e "\n~~~~~ Number Guessing Game ~~~~~\n"
 
-SECRET_NUMBER=$(( RANDOM % 1000 + 1 ))
+  echo "Enter your username:"
+  read USERNAME
 
-echo "Enter your username: " 
-read USERNAME
-PLAYER_DATA=$($PSQL "SELECT username, games_played, best_game FROM players WHERE username='$USERNAME'")
+  USER_ID=$($PSQL "SELECT user_id FROM users WHERE username = '$USERNAME'")
 
-if [[ -z $PLAYER_DATA ]]
-then
-  echo "Welcome, $USERNAME! It looks like this is your first time here."
-  GAMES_PLAYED=0
-  BEST_GAME=0
-  IS_NEW_PLAYER=true
-else
-  IFS="|" read -r DB_USERNAME GAMES_PLAYED BEST_GAME <<< "$PLAYER_DATA"
-  echo "Welcome back, $DB_USERNAME! You have played $GAMES_PLAYED games, and your best game took $BEST_GAME guesses."
-  IS_NEW_PLAYER=false
-fi
-
-echo "Guess the secret number between 1 and 1000:"
-TRIES=0
-
-while true
-do
-  read -r GUESS
-  ((TRIES++))
-
-  if [[ ! $GUESS =~ ^[0-9]+$ ]]
-  then
-    echo "That is not an integer, guess again:"
-  elif [[ $GUESS -lt $SECRET_NUMBER ]]
-  then
-    echo "It's higher than that, guess again:"
-  elif [[ $GUESS -gt $SECRET_NUMBER ]]
-  then
-    echo "It's lower than that, guess again:"
+  if [[ -z $USER_ID ]]; then
+    echo -e "\nWelcome, $USERNAME! It looks like this is your first time here."
+    INSERT_NEW_USER=$($PSQL "INSERT INTO users(username) VALUES('$USERNAME')")
+    USER_ID=$($PSQL "SELECT user_id FROM users WHERE username = '$USERNAME'")
   else
-    break
+    GAMES_PLAYED=$($PSQL "SELECT COUNT(game_id) FROM games WHERE user_id = $USER_ID")
+    BEST_GAME=$($PSQL "SELECT MIN(guesses) FROM games WHERE user_id = $USER_ID")
+    echo -e "\nWelcome back, $USERNAME! You have played $GAMES_PLAYED games, and your best game took$BEST_GAME guesses."
   fi
-done
 
-if [[ $IS_NEW_PLAYER == true ]]
-then
-  INSERT_RESULT=$($PSQL "INSERT INTO players(username, games_played, best_game) VALUES('$USERNAME', 1, $TRIES)")
-else
-  NEW_GAMES_PLAYED=$(( GAMES_PLAYED + 1 ))
-  if [[ -z $BEST_GAME || $BEST_GAME -eq 0 || $TRIES -lt $BEST_GAME ]]
-  then
-    NEW_BEST_GAME=$TRIES
-  else
-    NEW_BEST_GAME=$BEST_GAME
-  fi
-  UPDATE_RESULT=$($PSQL "UPDATE players SET games_played = $NEW_GAMES_PLAYED, best_game = $NEW_BEST_GAME WHERE username = '$USERNAME'")
-fi
+  GAME
+}
 
-echo "You guessed it in $TRIES tries. The secret number was $SECRET_NUMBER. Nice job!"
+GAME() {
+  SECRET=$(( RANDOM % 1000 + 1 ))
+  TRIES=0
+  GUESSED=0
+
+  echo -e "\nGuess the secret number between 1 and 1000:"
+
+  while [[ $GUESSED -eq 0 ]]; do
+    read GUESS
+
+    if [[ ! $GUESS =~ ^[0-9]+$ ]]; then
+      echo -e "\nThat is not an integer, guess again:"
+    elif [[ $GUESS -eq$SECRET ]]; then
+      TRIES=$((TRIES + 1))
+      echo -e "\nYou guessed it in $TRIES tries. The secret number was $SECRET. Nice job!"
+      INSERTED_TO_GAMES=$($PSQL "INSERT INTO games(user_id, guesses) VALUES($USER_ID,$TRIES)")
+      GUESSED=1
+    elif [[ $SECRET -gt$GUESS ]]; then
+      TRIES=$((TRIES + 1))
+      echo -e "\nIt's higher than that, guess again:"
+    else
+      TRIES=$((TRIES + 1))
+      echo -e "\nIt's lower than that, guess again:"
+    fi
+  done
+}
+
+DISPLAY
